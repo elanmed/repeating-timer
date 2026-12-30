@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately)
 
-- [ ] `npm run build` produces an installable bundle and `npm run emulator-install` shows a placeholder screen on emery
-- [ ] `npm run lint`, `npm run prettier-check` and `npm test` pass on the empty suite
-- [ ] `./scripts/install-hooks.sh` installs the pre-push hook that runs all three
-- [ ] The app has its own uuid and display name, so it installs beside `toothbrush-timer`
-- [ ] The play, pause, reset and logo bitmaps are in place; the toggle bitmap is not carried over
+- [x] `npm run build` produces an installable bundle and `npm run emulator-install` shows a placeholder screen on emery
+- [x] `npm run lint`, `npm run prettier-check` and `npm test` pass on the empty suite
+- [x] `./scripts/install-hooks.sh` installs the pre-push hook that runs all three
+- [x] The app has its own uuid and display name, so it installs beside `toothbrush-timer`
+- [x] The play, pause, reset and logo bitmaps are in place; the toggle bitmap is not carried over
