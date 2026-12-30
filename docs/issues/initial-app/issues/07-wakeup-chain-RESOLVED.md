@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-- [ ] With the app closed and the timer playing, the watch vibrates at each expiry and keeps repeating
-- [ ] After a wakeup-launched cue the watchface returns on its own, and the vibration is not cut short
-- [ ] With the app on screen at expiry, the app stays open and continues into the next cycle
-- [ ] Pausing and resetting cancel the armed wakeup; resuming and applying a new duration re-arm it
+- [x] With the app closed and the timer playing, the watch vibrates at each expiry and keeps repeating
+- [x] After a wakeup-launched cue the watchface returns on its own, and the vibration is not cut short
+- [x] With the app on screen at expiry, the app stays open and continues into the next cycle
+- [x] Pausing and resetting cancel the armed wakeup; resuming and applying a new duration re-arm it

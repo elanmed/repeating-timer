@@ -10,6 +10,7 @@ const {
   reducer,
   secondElapsed,
   selectPressed,
+  wakeupFired,
 } = app;
 
 const NOW = 1700000000000;
@@ -142,6 +143,32 @@ describe("#reducer", () => {
     assert.deepEqual(
       reducer(state, secondElapsed(NOW + 150000)),
       playingAt(60, 30, NOW + 150000),
+    );
+  });
+
+  it("when a wakeup fires while paused, it does nothing", () => {
+    const state = pausedState(60, 45);
+
+    assert.equal(reducer(state, wakeupFired(NOW)), state);
+  });
+
+  describe("when a wakeup fires while playing mid-cycle", () => {
+    it("re-derives the seconds left from the cycle's end", () => {
+      const state = playingAt(60, 60, NOW);
+
+      assert.deepEqual(reducer(state, wakeupFired(NOW + 30000)), {
+        ...playingAt(60, 60, NOW),
+        remainingSec: 30,
+      });
+    });
+  });
+
+  it("when a wakeup fires at the cycle's end, it repeats the cycle, playing", () => {
+    const state = playingAt(60, 60, NOW);
+
+    assert.deepEqual(
+      reducer(state, wakeupFired(NOW + 60000)),
+      playingAt(60, 60, NOW + 60000),
     );
   });
 

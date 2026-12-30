@@ -13,6 +13,7 @@ const {
   remainingSec,
   remainingText,
   secondElapsed,
+  wakeupEpochMs,
 } = app;
 
 const NOW = 1700000000000;
@@ -149,6 +150,20 @@ describe("#expiryCue", () => {
 
   it("when the timer is paused with no seconds left, it is false", () => {
     assert.equal(expiryCue(pausedState(60, 0), NOW), false);
+  });
+});
+
+describe("#wakeupEpochMs", () => {
+  it("when playing, it is the cycle's end", () => {
+    assert.equal(wakeupEpochMs(playingAt(60, 60, NOW)), NOW + 60000);
+  });
+
+  it("when the cycle ends partway through a second, it rounds up past it", () => {
+    assert.equal(wakeupEpochMs(playingAt(60, 60, NOW - 400)), NOW + 60000);
+  });
+
+  it("when the timer is paused, there is no wakeup", () => {
+    assert.equal(wakeupEpochMs(pausedState(60, 45)), null);
   });
 });
 

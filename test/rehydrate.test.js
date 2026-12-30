@@ -67,6 +67,35 @@ describe("#rehydrate", () => {
     assert.deepEqual(rehydrate(saved, NOW), playingAt(60, 60, NOW));
   });
 
+  describe("when a wakeup launched the app at the saved expiry", () => {
+    it("keeps that expiry due rather than skipping it", () => {
+      const saved = savedState("playing", 60, 60, NOW - 500);
+
+      assert.deepEqual(
+        rehydrate(saved, NOW, true),
+        playingAt(60, 0, NOW - 500),
+      );
+    });
+  });
+
+  it("when a wakeup launched the app cycles late, it resyncs silently", () => {
+    const saved = savedState("playing", 60, 60, NOW - 150000);
+
+    assert.deepEqual(rehydrate(saved, NOW, true), playingAt(60, 30, NOW));
+  });
+
+  it("when a wakeup launched the app mid-cycle, it keeps counting down", () => {
+    const saved = savedState("playing", 60, 60, NOW + 35000);
+
+    assert.deepEqual(rehydrate(saved, NOW, true), playingAt(60, 35, NOW));
+  });
+
+  it("when a wakeup launched the app on a paused timer, it restores it paused", () => {
+    const saved = savedState("paused", 300, 127, null);
+
+    assert.deepEqual(rehydrate(saved, NOW, true), pausedState(300, 127));
+  });
+
   it("when a playing timer has no usable expiry, it starts fresh", () => {
     const saved = savedState("playing", 60, 60, Number.NaN);
 

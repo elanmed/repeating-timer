@@ -10,6 +10,7 @@ const STUB_SOURCE = {
   "piu/MC": "export {};",
   "pebble/button": "export default class Button {};",
   "pebble/vibes": "export default { pattern() {} };",
+  "pebble/wakeup": "export default { schedule() { return 1; }, cancel() {} };",
 };
 
 /**

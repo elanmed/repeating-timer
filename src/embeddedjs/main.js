@@ -1,6 +1,7 @@
 import {} from "piu/MC";
 import Button from "pebble/button";
 import Vibes from "pebble/vibes";
+import Wakeup from "pebble/wakeup";
 
 // The duration a fresh install starts with, in seconds.
 export const DEFAULT_DURATION_SEC = 60;
@@ -17,9 +18,18 @@ export const TIGHT_TRIPLE_PATTERN = [200, 100, 200, 100, 200];
 export const DOWN_PRESSED = "downPressed";
 export const SELECT_PRESSED = "selectPressed";
 export const SECOND_ELAPSED = "secondElapsed";
+export const WAKEUP_FIRED = "wakeupFired";
 
 // Key the state record is persisted under in `localStorage`.
 export const STORAGE_KEY = "state";
+
+// How long the app holds after a cue before exiting, in ms, so the 900 ms
+// vibration plays out.
+export const CUE_HOLD_MS = 1000;
+
+// Exit reason telling Pebble the app completed its action, so the watchface
+// shows instead of the launcher.
+export const APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY = 1;
 
 /** @typedef {"paused" | "playing"} TimerState */
 
@@ -63,6 +73,15 @@ export function selectPressed(now) {
  */
 export function secondElapsed(now) {
   return { type: SECOND_ELAPSED, now };
+}
+
+/**
+ * A scheduled wakeup fired, or the app was launched from one.
+ * @param {number} now - epoch ms the wakeup was handled at.
+ * @returns {Action} a `WAKEUP_FIRED` action.
+ */
+export function wakeupFired(now) {
+  return { type: WAKEUP_FIRED, now };
 }
 
 /**
@@ -238,6 +257,21 @@ function currentEndEpochMs(state, now) {
 }
 
 /**
+ * The epoch ms the wakeup chain is armed for: the cycle's end while playing,
+ * no wakeup while paused. The platform holds wakeup times in whole seconds,
+ * so the end is rounded up and the wakeup fires at or just after the expiry
+ * rather than before it.
+ * @param {State} state - the timer state.
+ * @returns {number | null} epoch ms of the cycle's end, or null when paused.
+ */
+export function wakeupEpochMs(state) {
+  if (state.timerState !== TIMER_STATE.PLAYING) {
+    return null;
+  }
+  return Math.ceil(state.endEpochMs / 1000) * 1000;
+}
+
+/**
  * Handles a select press: parks the timer paused at the full duration,
  * discarding any part of the cycle already spent.
  * @param {State} state - the timer state.
@@ -248,10 +282,10 @@ function handleSelectPressed(state) {
 }
 
 /**
- * Handles a clock tick: re-derives `remainingSec` while playing, and starts
- * the next cycle when the current one has reached zero.
+ * Handles a clock tick or wakeup: re-derives `remainingSec` while playing, and
+ * starts the next cycle when the current one has reached zero.
  * @param {State} state - the timer state.
- * @param {number} now - epoch ms of the tick.
+ * @param {number} now - epoch ms of the tick or wakeup.
  * @returns {State} the state after a tick: `remainingSec` re-derived while
  *   playing, the next cycle started when the current one ended, otherwise
  *   unchanged.
@@ -269,19 +303,29 @@ function handleTick(state, now) {
 }
 
 /**
+ * Whether an action carries a clock reading the timer re-derives itself from.
+ * @param {Action} action - the action to test.
+ * @returns {boolean} true for a second tick or a wakeup.
+ */
+function isTick(action) {
+  return action.type === SECOND_ELAPSED || action.type === WAKEUP_FIRED;
+}
+
+/**
  * Applies an action to the timer state.
  * @param {State} [state] - the current state; the initial state when omitted.
  * @param {Action} action - the action to apply.
  * @returns {State} the next state, the same object when the action is ignored.
  */
 export function reducer(state = initialState, action) {
+  if (isTick(action)) {
+    return handleTick(state, action.now);
+  }
   switch (action.type) {
     case DOWN_PRESSED:
       return handleDownPressed(state, action.now);
     case SELECT_PRESSED:
       return handleSelectPressed(state);
-    case SECOND_ELAPSED:
-      return handleTick(state, action.now);
     default:
       return state;
   }
@@ -309,25 +353,27 @@ export function readSavedState() {
  * silently.
  * @param {State | null} saved - record from `readSavedState`.
  * @param {number} now - current epoch ms.
+ * @param {boolean} [wakeupLaunch] - true when a wakeup launched the app, so a
+ *   saved expiry less than a cycle old is due rather than missed: it is kept
+ *   for the wakeup to cue and advance instead of being skipped.
  * @returns {State} a resumed playing timer, resynced to the next future
  *   expiry when cycles were missed, a restored paused timer, or the initial
  *   state for a record it does not recognise.
  */
-export function rehydrate(saved, now) {
+export function rehydrate(saved, now, wakeupLaunch = false) {
   if (saved && Number.isInteger(saved.durationSec) && saved.durationSec > 0) {
     const durationSec = saved.durationSec;
     if (
       saved.timerState === TIMER_STATE.PLAYING &&
       Number.isFinite(saved.endEpochMs)
     ) {
-      return handleTick(
-        playingState(
-          durationSec,
-          secondsUntil(saved.endEpochMs, now),
-          saved.endEpochMs,
-        ),
-        now,
+      const restored = playingState(
+        durationSec,
+        secondsUntil(saved.endEpochMs, now),
+        saved.endEpochMs,
       );
+      const due = wakeupLaunch && now - saved.endEpochMs < durationSec * 1000;
+      return due ? restored : handleTick(restored, now);
     }
     if (
       saved.timerState === TIMER_STATE.PAUSED &&
@@ -511,7 +557,13 @@ const sidebar = new Container(null, {
   contents: [icons.reset, icons.play, icons.pause],
 });
 
-const store = createStore(reducer, rehydrate(readSavedState(), Date.now()));
+// Set when a wakeup launched the app rather than the user.
+const wakeupLaunch = Boolean(watch.wake);
+
+const store = createStore(
+  reducer,
+  rehydrate(readSavedState(), Date.now(), wakeupLaunch),
+);
 
 /**
  * Applies the selectors for a state to the Piu contents.
@@ -604,13 +656,13 @@ function persist(state, previous) {
 }
 
 /**
- * Fires the expiry cue when a tick finds a cycle's end has passed.
+ * Fires the expiry cue when a tick or wakeup finds a cycle's end has passed.
  * @param {State} _state - the new state record, unused.
  * @param {State} previous - the state record it replaced.
  * @param {Action} action - the action that caused the update.
  */
 function handleExpiryCue(_state, previous, action) {
-  if (action.type !== SECOND_ELAPSED) {
+  if (!isTick(action)) {
     return;
   }
   if (expiryCue(previous, action.now)) {
@@ -642,18 +694,118 @@ function handleTimerStateChange(state, previous) {
   syncTicking(state);
 }
 
+// Key the id of the armed wakeup is persisted under in `localStorage`.
+const WAKEUP_ID_KEY = "wakeupId";
+
+let wakeupId = null;
+
+/**
+ * Reads the wakeup id a previous run persisted.
+ * @returns {number | null} the persisted wakeup id, or null when there is
+ *   none or it cannot be parsed.
+ */
+function readWakeupId() {
+  const raw = localStorage.getItem(WAKEUP_ID_KEY);
+  if (!raw) {
+    return null;
+  }
+  const id = Number(raw);
+  return Number.isFinite(id) ? id : null;
+}
+
+/**
+ * Cancels the armed wakeup, if any, and forgets its id.
+ */
+function cancelWakeup() {
+  if (wakeupId !== null) {
+    Wakeup.cancel(wakeupId);
+    wakeupId = null;
+  }
+  localStorage.removeItem(WAKEUP_ID_KEY);
+}
+
+/**
+ * Cancels any armed wakeup and arms one for the state's next expiry, if any.
+ * @param {State} state - the state to arm for.
+ */
+function syncWakeup(state) {
+  cancelWakeup();
+  const target = wakeupEpochMs(state);
+  if (target === null || target <= Date.now()) {
+    return;
+  }
+  try {
+    wakeupId = Wakeup.schedule(target, 0, false);
+  } catch {
+    wakeupId = null;
+    return;
+  }
+  localStorage.setItem(WAKEUP_ID_KEY, String(wakeupId));
+}
+
+/**
+ * Re-arms the wakeup when the cycle it is armed for moves, or after a wakeup
+ * has fired.
+ * @param {State} state - the new state record.
+ * @param {State} previous - the state record it replaced.
+ * @param {Action} action - the action that caused the update.
+ */
+function handleWakeupChange(state, previous, action) {
+  if (
+    action.type !== WAKEUP_FIRED &&
+    wakeupEpochMs(state) === wakeupEpochMs(previous)
+  ) {
+    return;
+  }
+  syncWakeup(state);
+}
+
+/**
+ * Exits the app back to the watchface.
+ */
+function exitToWatchface() {
+  watch.exit(APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY);
+}
+
+/**
+ * Handles the app having been launched by a wakeup: the expiry the wakeup was
+ * armed for is due, so it is cued and advanced, then the app leaves once the
+ * vibration has played so the watchface returns. A wakeup that finds the app
+ * already running arrives as a `"wakeup"` event instead, so only a closed app
+ * leaves here.
+ */
+function handleWakeupLaunch() {
+  if (!wakeupLaunch) {
+    return;
+  }
+  store.dispatch(wakeupFired(Date.now()));
+  setTimeout(exitToWatchface, CUE_HOLD_MS);
+}
+
+/**
+ * Dispatches a wakeup that fired while the app was running.
+ */
+function handleWakeupEvent() {
+  store.dispatch(wakeupFired(Date.now()));
+}
+
 new Application(null, {
   skin: new Skin({ fill: "#aaaaaa" }),
   contents: [fill, remainingLabel, durationLabel, sidebar],
 });
 
 render(store.getState(), Date.now());
+wakeupId = readWakeupId();
 store.subscribe(persist);
 store.subscribe(handleStoreChange);
 store.subscribe(handleExpiryCue);
 store.subscribe(handleTimerStateChange);
+store.subscribe(handleWakeupChange);
 persist(store.getState(), null);
 syncTicking(store.getState());
+syncWakeup(store.getState());
+handleWakeupLaunch();
+watch.addEventListener("wakeup", handleWakeupEvent);
 
 new Button({
   types: ["down"],
