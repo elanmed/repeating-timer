@@ -38,6 +38,36 @@ globalThis.Skin = PiuObject;
 
 globalThis.Style = PiuObject;
 
+const storage = new Map();
+
+globalThis.localStorage = {
+  /**
+   * Reads a stored value.
+   * @param {string} key - the key to read.
+   * @returns {string | null} the stored value, or null when absent.
+   */
+  getItem(key) {
+    return storage.has(key) ? storage.get(key) : null;
+  },
+
+  /**
+   * Stores a value.
+   * @param {string} key - the key to write.
+   * @param {string} value - the value to store.
+   */
+  setItem(key, value) {
+    storage.set(key, String(value));
+  },
+
+  /**
+   * Removes a stored value.
+   * @param {string} key - the key to remove.
+   */
+  removeItem(key) {
+    storage.delete(key);
+  },
+};
+
 globalThis.watch = {
   addEventListener: noop,
   removeEventListener: noop,

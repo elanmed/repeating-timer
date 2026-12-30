@@ -45,3 +45,15 @@ export function pausedState(durationSec, remainingSec) {
     endEpochMs: null,
   };
 }
+
+/**
+ * Builds a state record as `main.js` persists one in `localStorage`.
+ * @param {TimerState} timerState - the **Timer state** to save.
+ * @param {number} durationSec - the cycle duration, in seconds.
+ * @param {number} remainingSec - seconds left when saved.
+ * @param {number | null} endEpochMs - epoch ms the cycle ends at, if playing.
+ * @returns {State} the saved state record.
+ */
+export function savedState(timerState, durationSec, remainingSec, endEpochMs) {
+  return { timerState, durationSec, remainingSec, endEpochMs };
+}

@@ -18,6 +18,9 @@ export const DOWN_PRESSED = "downPressed";
 export const SELECT_PRESSED = "selectPressed";
 export const SECOND_ELAPSED = "secondElapsed";
 
+// Key the state record is persisted under in `localStorage`.
+export const STORAGE_KEY = "state";
+
 /** @typedef {"paused" | "playing"} TimerState */
 
 /**
@@ -285,6 +288,64 @@ export function reducer(state = initialState, action) {
 }
 
 /**
+ * Reads the state record persisted in `localStorage`.
+ * @returns {State | null} the persisted state record, or null when there is
+ *   none or it cannot be parsed.
+ */
+export function readSavedState() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) {
+    return null;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Turns a persisted record into a live state at `now`, skipping missed cycles
+ * silently.
+ * @param {State | null} saved - record from `readSavedState`.
+ * @param {number} now - current epoch ms.
+ * @returns {State} a resumed playing timer, resynced to the next future
+ *   expiry when cycles were missed, a restored paused timer, or the initial
+ *   state for a record it does not recognise.
+ */
+export function rehydrate(saved, now) {
+  if (saved && Number.isInteger(saved.durationSec) && saved.durationSec > 0) {
+    const durationSec = saved.durationSec;
+    if (
+      saved.timerState === TIMER_STATE.PLAYING &&
+      Number.isFinite(saved.endEpochMs)
+    ) {
+      return handleTick(
+        playingState(
+          durationSec,
+          secondsUntil(saved.endEpochMs, now),
+          saved.endEpochMs,
+        ),
+        now,
+      );
+    }
+    if (
+      saved.timerState === TIMER_STATE.PAUSED &&
+      Number.isFinite(saved.remainingSec)
+    ) {
+      if (saved.remainingSec <= 0) {
+        return pausedState(durationSec, durationSec);
+      }
+      return pausedState(
+        durationSec,
+        Math.min(saved.remainingSec, durationSec),
+      );
+    }
+  }
+  return { ...initialState };
+}
+
+/**
  * @typedef {object} Store
  * @property {() => State} getState - returns the current state record.
  * @property {(action: Action) => void} dispatch - applies an action.
@@ -450,7 +511,7 @@ const sidebar = new Container(null, {
   contents: [icons.reset, icons.play, icons.pause],
 });
 
-const store = createStore(reducer);
+const store = createStore(reducer, rehydrate(readSavedState(), Date.now()));
 
 /**
  * Applies the selectors for a state to the Piu contents.
@@ -521,6 +582,28 @@ function stopTicking() {
 }
 
 /**
+ * Writes the state record to `localStorage` when a persisted field changed,
+ * ignoring the derived `remainingSec` while playing.
+ * @param {State} state - the new state record.
+ * @param {State | null} previous - the state record it replaced, or null to
+ *   write unconditionally.
+ */
+function persist(state, previous) {
+  if (previous !== null) {
+    const changed =
+      state.timerState !== previous.timerState ||
+      state.durationSec !== previous.durationSec ||
+      state.endEpochMs !== previous.endEpochMs ||
+      (state.timerState === TIMER_STATE.PAUSED &&
+        state.remainingSec !== previous.remainingSec);
+    if (!changed) {
+      return;
+    }
+  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/**
  * Fires the expiry cue when a tick finds a cycle's end has passed.
  * @param {State} _state - the new state record, unused.
  * @param {State} previous - the state record it replaced.
@@ -536,6 +619,18 @@ function handleExpiryCue(_state, previous, action) {
 }
 
 /**
+ * Arms or disarms the second ticks to match a **Timer state**.
+ * @param {State} state - the state record to match.
+ */
+function syncTicking(state) {
+  if (state.timerState === TIMER_STATE.PLAYING) {
+    startTicking();
+  } else {
+    stopTicking();
+  }
+}
+
+/**
  * Arms or disarms the second ticks as the **Timer state** changes.
  * @param {State} state - the new state record.
  * @param {State} previous - the state record it replaced.
@@ -544,11 +639,7 @@ function handleTimerStateChange(state, previous) {
   if (state.timerState === previous.timerState) {
     return;
   }
-  if (state.timerState === TIMER_STATE.PLAYING) {
-    startTicking();
-  } else {
-    stopTicking();
-  }
+  syncTicking(state);
 }
 
 new Application(null, {
@@ -557,9 +648,12 @@ new Application(null, {
 });
 
 render(store.getState(), Date.now());
+store.subscribe(persist);
 store.subscribe(handleStoreChange);
 store.subscribe(handleExpiryCue);
 store.subscribe(handleTimerStateChange);
+persist(store.getState(), null);
+syncTicking(store.getState());
 
 new Button({
   types: ["down"],

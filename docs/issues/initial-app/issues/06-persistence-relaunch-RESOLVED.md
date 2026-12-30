@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-- [ ] Relaunching mid-cycle continues counting down from the correct remaining time
-- [ ] Relaunching after one or several missed expiries lands on the next future expiry and does not vibrate for the ones missed
-- [ ] Relaunching while paused restores the paused remaining time
-- [ ] Node tests cover the saved-state rehydration, including the missed-cycle skip, with fixed clock values
+- [x] Relaunching mid-cycle continues counting down from the correct remaining time
+- [x] Relaunching after one or several missed expiries lands on the next future expiry and does not vibrate for the ones missed
+- [x] Relaunching while paused restores the paused remaining time
+- [x] Node tests cover the saved-state rehydration, including the missed-cycle skip, with fixed clock values
