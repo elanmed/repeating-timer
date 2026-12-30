@@ -4,6 +4,6 @@
 
 **Blocked by:** 01
 
-- [ ] On emery the screen matches toothbrush's proportions: strip width, both labels, their fonts and placements
-- [ ] The fill bar is blue, not yellow, and fills the content area at full duration
-- [ ] The reset icon is visible in the top strip slot and the play icon in the bottom one
+- [x] On emery the screen matches toothbrush's proportions: strip width, both labels, their fonts and placements
+- [x] The fill bar is blue, not yellow, and fills the content area at full duration
+- [x] The reset icon is visible in the top strip slot and the play icon in the bottom one
