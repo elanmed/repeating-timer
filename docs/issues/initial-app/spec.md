@@ -33,8 +33,8 @@ background on a wakeup chain, so the repeat works with the app closed.
    resetting the current cycle and keeping whether the timer was running.
 7. As someone who has just closed the app, I want the timer to keep cycling
    and still buzz, so that I don't have to leave the app open.
-8. As someone whose watch woke the app for a cue, I want the app to return to
-   the watchface on its own once the vibration finishes.
+8. As someone whose watch woke the app for a cue, I want the app to stay open
+   after the vibration rather than closing itself.
 9. As someone who left the app open on screen, I want expiry to keep counting
    in place rather than closing the app under me.
 10. As someone whose watch was off through several cycles, I want a relaunch to
@@ -77,9 +77,8 @@ background on a wakeup chain, so the repeat works with the app closed.
 - **Wakeup chain**: one wakeup armed for the next expiry while playing,
   cancelled whenever the state is paused or reset. `watch.wake` and the
   `"wakeup"` event both dispatch the same action. A wakeup-launched expiry
-  fires the cue, advances, re-arms the next wakeup, then exits with
-  `APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY` after a ~1 s hold so the 900 ms
-  vibration finishes. If the app is on screen, it stays open and keeps
+  fires the cue, advances and re-arms the next wakeup, and stays open rather
+  than exiting. If the app is already on screen, it stays open and keeps
   counting.
 - **Relaunch**: `rehydrate(saved, now)` restores `playing` from `endEpochMs`,
   advances by whole multiples of `durationSec` to the next future expiry when

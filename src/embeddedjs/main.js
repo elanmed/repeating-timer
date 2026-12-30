@@ -30,14 +30,6 @@ export const WAKEUP_FIRED = "wakeupFired";
 // Key the state record is persisted under in `localStorage`.
 export const STORAGE_KEY = "state";
 
-// How long the app holds after a cue before exiting, in ms, so the 900 ms
-// vibration plays out.
-export const CUE_HOLD_MS = 1000;
-
-// Exit reason telling Pebble the app completed its action, so the watchface
-// shows instead of the launcher.
-export const APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY = 1;
-
 /** @typedef {"paused" | "playing"} TimerState */
 
 /**
@@ -995,25 +987,16 @@ function handleWakeupChange(state, previous, action) {
 }
 
 /**
- * Exits the app back to the watchface.
- */
-function exitToWatchface() {
-  watch.exit(APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY);
-}
-
-/**
  * Handles the app having been launched by a wakeup: the expiry the wakeup was
- * armed for is due, so it is cued and advanced, then the app leaves once the
- * vibration has played so the watchface returns. A wakeup that finds the app
- * already running arrives as a `"wakeup"` event instead, so only a closed app
- * leaves here.
+ * armed for is due, so it is cued and advanced, and the app stays open. A
+ * wakeup that finds the app already running arrives as a `"wakeup"` event
+ * instead.
  */
 function handleWakeupLaunch() {
   if (!wakeupLaunch) {
     return;
   }
   store.dispatch(wakeupFired(Date.now()));
-  setTimeout(exitToWatchface, CUE_HOLD_MS);
 }
 
 /**
