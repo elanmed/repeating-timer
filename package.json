@@ -1,7 +1,7 @@
 {
   "name": "repeating-timer",
   "author": "elanmed",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "scripts": {
     "build": "pebble build",
     "emulator-install": "pebble install --emulator emery",
