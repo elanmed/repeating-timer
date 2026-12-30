@@ -4,7 +4,13 @@ import { describe, it } from "node:test";
 import app from "./support/app.js";
 import { pausedState, playingAt } from "./support/states.js";
 
-const { DEFAULT_DURATION_SEC, downPressed, reducer, secondElapsed } = app;
+const {
+  DEFAULT_DURATION_SEC,
+  downPressed,
+  reducer,
+  secondElapsed,
+  selectPressed,
+} = app;
 
 const NOW = 1700000000000;
 
@@ -60,6 +66,25 @@ describe("#reducer", () => {
       reducer(state, downPressed(NOW + 60500)),
       pausedState(60, 60),
     );
+  });
+
+  describe("when select is pressed while playing mid-cycle", () => {
+    it("parks the timer paused at the full duration", () => {
+      const state = playingAt(30, 20, NOW);
+
+      assert.deepEqual(
+        reducer(state, selectPressed(NOW + 5000)),
+        pausedState(30, 30),
+      );
+    });
+  });
+
+  describe("when select is pressed while paused mid-cycle", () => {
+    it("parks the timer paused at the full duration", () => {
+      const state = pausedState(30, 12);
+
+      assert.deepEqual(reducer(state, selectPressed(NOW)), pausedState(30, 30));
+    });
   });
 
   it("when a second elapses while paused, it does nothing", () => {

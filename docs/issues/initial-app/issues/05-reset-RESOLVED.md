@@ -4,6 +4,6 @@
 
 **Blocked by:** 03
 
-- [ ] Select while playing or paused leaves the timer `paused` at the full duration
-- [ ] Reset from a mid-cycle position discards the partial remaining time
-- [ ] Node tests cover reset from both states
+- [x] Select while playing or paused leaves the timer `paused` at the full duration
+- [x] Reset from a mid-cycle position discards the partial remaining time
+- [x] Node tests cover reset from both states

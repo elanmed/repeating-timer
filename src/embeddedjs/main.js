@@ -15,6 +15,7 @@ export const TIMER_STATE = {
 export const TIGHT_TRIPLE_PATTERN = [200, 100, 200, 100, 200];
 
 export const DOWN_PRESSED = "downPressed";
+export const SELECT_PRESSED = "selectPressed";
 export const SECOND_ELAPSED = "secondElapsed";
 
 /** @typedef {"paused" | "playing"} TimerState */
@@ -41,6 +42,15 @@ export const SECOND_ELAPSED = "secondElapsed";
  */
 export function downPressed(now) {
   return { type: DOWN_PRESSED, now };
+}
+
+/**
+ * Intent: the user pressed the select button.
+ * @param {number} now - epoch ms the press happened at.
+ * @returns {Action} a `SELECT_PRESSED` action.
+ */
+export function selectPressed(now) {
+  return { type: SELECT_PRESSED, now };
 }
 
 /**
@@ -225,6 +235,16 @@ function currentEndEpochMs(state, now) {
 }
 
 /**
+ * Handles a select press: parks the timer paused at the full duration,
+ * discarding any part of the cycle already spent.
+ * @param {State} state - the timer state.
+ * @returns {State} a paused timer at the full duration.
+ */
+function handleSelectPressed(state) {
+  return pausedState(state.durationSec, state.durationSec);
+}
+
+/**
  * Handles a clock tick: re-derives `remainingSec` while playing, and starts
  * the next cycle when the current one has reached zero.
  * @param {State} state - the timer state.
@@ -255,6 +275,8 @@ export function reducer(state = initialState, action) {
   switch (action.type) {
     case DOWN_PRESSED:
       return handleDownPressed(state, action.now);
+    case SELECT_PRESSED:
+      return handleSelectPressed(state);
     case SECOND_ELAPSED:
       return handleTick(state, action.now);
     default:
@@ -453,14 +475,18 @@ function handleStoreChange(state) {
 }
 
 /**
- * Dispatches the intent for a raw button push.
- * @param {number} pressed - 1 when pressed, 0 when released.
+ * Builds a handler that dispatches an intent for each raw button push,
+ * ignoring releases.
+ * @param {(now: number) => Action} intent - builds the action for a push.
+ * @returns {(pressed: number) => void} the handler for the button.
  */
-function handleButton(pressed) {
-  if (!pressed) {
-    return;
-  }
-  store.dispatch(downPressed(Date.now()));
+function buttonHandler(intent) {
+  return (pressed) => {
+    if (!pressed) {
+      return;
+    }
+    store.dispatch(intent(Date.now()));
+  };
 }
 
 /**
@@ -537,5 +563,10 @@ store.subscribe(handleTimerStateChange);
 
 new Button({
   types: ["down"],
-  onPush: handleButton,
+  onPush: buttonHandler(downPressed),
+});
+
+new Button({
+  types: ["select"],
+  onPush: buttonHandler(selectPressed),
 });
