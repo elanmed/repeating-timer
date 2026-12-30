@@ -9,6 +9,7 @@ const STUB_URL_PREFIX = "stub:";
 const STUB_SOURCE = {
   "piu/MC": "export {};",
   "pebble/button": "export default class Button {};",
+  "pebble/vibes": "export default { pattern() {} };",
 };
 
 /**

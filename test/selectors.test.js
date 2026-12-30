@@ -6,10 +6,13 @@ import { pausedState, playingAt } from "./support/states.js";
 
 const {
   durationText,
+  expiryCue,
   fillFraction,
   playPauseIcon,
+  reducer,
   remainingSec,
   remainingText,
+  secondElapsed,
 } = app;
 
 const NOW = 1700000000000;
@@ -113,6 +116,39 @@ describe("#fillFraction", () => {
     it("fills half the bar", () => {
       assert.equal(fillFraction(stalePlaying(), NOW), 0.5);
     });
+  });
+});
+
+describe("#expiryCue", () => {
+  it("when a playing timer's tick lands on its cycle's end, it is true", () => {
+    assert.equal(expiryCue(playingAt(60, 60, NOW), NOW + 60000), true);
+  });
+
+  it("when the tick lands a moment past the cycle's end, it is true", () => {
+    assert.equal(expiryCue(playingAt(60, 60, NOW), NOW + 60500), true);
+  });
+
+  it("when the tick lands mid-cycle, it is false", () => {
+    assert.equal(expiryCue(playingAt(60, 60, NOW), NOW + 30000), false);
+  });
+
+  it("when two cycles are ticked through, it fires one cue per expiry", () => {
+    let state = playingAt(60, 60, NOW);
+    let cues = 0;
+
+    for (let sec = 1; sec <= 120; sec += 1) {
+      const now = NOW + sec * 1000;
+      if (expiryCue(state, now)) {
+        cues += 1;
+      }
+      state = reducer(state, secondElapsed(now));
+    }
+
+    assert.equal(cues, 2);
+  });
+
+  it("when the timer is paused with no seconds left, it is false", () => {
+    assert.equal(expiryCue(pausedState(60, 0), NOW), false);
   });
 });
 

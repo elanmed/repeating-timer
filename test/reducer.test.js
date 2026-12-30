@@ -53,6 +53,15 @@ describe("#reducer", () => {
     });
   });
 
+  it("when the down button is pressed past the end, it pauses at the full time", () => {
+    const state = playingAt(60, 60, NOW);
+
+    assert.deepEqual(
+      reducer(state, downPressed(NOW + 60500)),
+      pausedState(60, 60),
+    );
+  });
+
   it("when a second elapses while paused, it does nothing", () => {
     const state = pausedState(60, 45);
 
@@ -68,6 +77,47 @@ describe("#reducer", () => {
         remainingSec: 30,
       });
     });
+  });
+
+  it("when a second elapses at the cycle's end, it repeats the cycle, playing", () => {
+    const state = playingAt(60, 60, NOW);
+
+    assert.deepEqual(
+      reducer(state, secondElapsed(NOW + 60000)),
+      playingAt(60, 60, NOW + 60000),
+    );
+  });
+
+  it("when the tick that notices the end is late, it anchors the next cycle", () => {
+    const state = playingAt(60, 60, NOW);
+
+    assert.deepEqual(reducer(state, secondElapsed(NOW + 60500)), {
+      ...state,
+      endEpochMs: NOW + 120000,
+    });
+  });
+
+  it("when late ticks keep arriving, it keeps the expiries one duration apart", () => {
+    let state = playingAt(60, 60, NOW);
+    const expiries = [];
+    for (let cycle = 1; cycle <= 10; cycle += 1) {
+      state = reducer(state, secondElapsed(NOW + cycle * 60000 + 300));
+      expiries.push(state.endEpochMs);
+    }
+
+    assert.equal(expiries[0], NOW + 120000);
+    for (let cycle = 1; cycle < expiries.length; cycle += 1) {
+      assert.equal(expiries[cycle] - expiries[cycle - 1], 60000);
+    }
+  });
+
+  it("when the tick arrives whole cycles late, it skips to the next expiry", () => {
+    const state = playingAt(60, 60, NOW);
+
+    assert.deepEqual(
+      reducer(state, secondElapsed(NOW + 150000)),
+      playingAt(60, 30, NOW + 150000),
+    );
   });
 
   it("when an unknown action is dispatched, it does nothing", () => {

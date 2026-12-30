@@ -4,6 +4,6 @@
 
 **Blocked by:** 03
 
-- [ ] The remaining time hitting zero fires the short tight triple and immediately shows the full duration again, still `playing`
-- [ ] The next expiry lands exactly one duration after the previous one, not one duration plus the vibration
-- [ ] Node tests cover the expiry transition and the cue selector
+- [x] The remaining time hitting zero fires the short tight triple and immediately shows the full duration again, still `playing`
+- [x] The next expiry lands exactly one duration after the previous one, not one duration plus the vibration
+- [x] Node tests cover the expiry transition and the cue selector

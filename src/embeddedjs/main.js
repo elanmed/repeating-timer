@@ -1,5 +1,6 @@
 import {} from "piu/MC";
 import Button from "pebble/button";
+import Vibes from "pebble/vibes";
 
 // The duration a fresh install starts with, in seconds.
 export const DEFAULT_DURATION_SEC = 60;
@@ -9,6 +10,9 @@ export const TIMER_STATE = {
   PAUSED: "paused",
   PLAYING: "playing",
 };
+
+// Vibe segments (ms) for the short tight triple that marks each expiry.
+export const TIGHT_TRIPLE_PATTERN = [200, 100, 200, 100, 200];
 
 export const DOWN_PRESSED = "downPressed";
 export const SECOND_ELAPSED = "secondElapsed";
@@ -132,6 +136,18 @@ export function remainingText(state, now) {
 }
 
 /**
+ * Whether a playing timer's cycle ended by `now`, so this update owes the
+ * expiry cue.
+ * @param {State} state - the timer state.
+ * @param {number} now - current epoch ms.
+ * @returns {boolean} true while playing with the cycle's end at or before
+ *   `now`.
+ */
+export function expiryCue(state, now) {
+  return state.timerState === TIMER_STATE.PLAYING && state.endEpochMs <= now;
+}
+
+/**
  * Returns the cycle duration as `m:ss`.
  * @param {State} state - the timer state.
  * @returns {string} the cycle duration as `m:ss`.
@@ -168,7 +184,10 @@ export function playPauseIcon(state) {
  */
 function handleDownPressed(state, now) {
   if (state.timerState === TIMER_STATE.PLAYING) {
-    return pausedState(state.durationSec, remainingSec(state, now));
+    return pausedState(
+      state.durationSec,
+      secondsUntil(currentEndEpochMs(state, now), now),
+    );
   }
   return playingState(
     state.durationSec,
@@ -178,20 +197,51 @@ function handleDownPressed(state, now) {
 }
 
 /**
- * Handles a clock tick: re-derives `remainingSec` while playing.
+ * The first cycle end after `now`, stepping by whole durations from an end the
+ * cycle it succeeds was anchored to, so expiry never accumulates drift.
+ * @param {number} endEpochMs - epoch ms the cycle reached zero at.
+ * @param {number} durationSec - the cycle duration, in seconds.
+ * @param {number} now - current epoch ms.
+ * @returns {number} epoch ms of the next cycle's end, at least one duration on
+ *   from `endEpochMs`.
+ */
+function nextEndEpochMs(endEpochMs, durationSec, now) {
+  const cycleMs = durationSec * 1000;
+  const cycles = Math.floor((now - endEpochMs) / cycleMs) + 1;
+  return endEpochMs + cycles * cycleMs;
+}
+
+/**
+ * The end of the cycle a playing timer is counting down by `now`, stepping on
+ * to the next cycle when the current one has reached zero.
+ * @param {State} state - a playing timer state.
+ * @param {number} now - current epoch ms.
+ * @returns {number} epoch ms the cycle the timer is in ends at.
+ */
+function currentEndEpochMs(state, now) {
+  return expiryCue(state, now)
+    ? nextEndEpochMs(state.endEpochMs, state.durationSec, now)
+    : state.endEpochMs;
+}
+
+/**
+ * Handles a clock tick: re-derives `remainingSec` while playing, and starts
+ * the next cycle when the current one has reached zero.
  * @param {State} state - the timer state.
  * @param {number} now - epoch ms of the tick.
  * @returns {State} the state after a tick: `remainingSec` re-derived while
- *   playing, otherwise unchanged.
+ *   playing, the next cycle started when the current one ended, otherwise
+ *   unchanged.
  */
 function handleTick(state, now) {
   if (state.timerState !== TIMER_STATE.PLAYING) {
     return state;
   }
+  const endEpochMs = currentEndEpochMs(state, now);
   return playingState(
     state.durationSec,
-    remainingSec(state, now),
-    state.endEpochMs,
+    secondsUntil(endEpochMs, now),
+    endEpochMs,
   );
 }
 
@@ -445,6 +495,21 @@ function stopTicking() {
 }
 
 /**
+ * Fires the expiry cue when a tick finds a cycle's end has passed.
+ * @param {State} _state - the new state record, unused.
+ * @param {State} previous - the state record it replaced.
+ * @param {Action} action - the action that caused the update.
+ */
+function handleExpiryCue(_state, previous, action) {
+  if (action.type !== SECOND_ELAPSED) {
+    return;
+  }
+  if (expiryCue(previous, action.now)) {
+    Vibes.pattern(TIGHT_TRIPLE_PATTERN);
+  }
+}
+
+/**
  * Arms or disarms the second ticks as the **Timer state** changes.
  * @param {State} state - the new state record.
  * @param {State} previous - the state record it replaced.
@@ -467,6 +532,7 @@ new Application(null, {
 
 render(store.getState(), Date.now());
 store.subscribe(handleStoreChange);
+store.subscribe(handleExpiryCue);
 store.subscribe(handleTimerStateChange);
 
 new Button({
