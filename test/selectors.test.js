@@ -5,10 +5,12 @@ import app from "./support/app.js";
 import { pausedState, playingAt } from "./support/states.js";
 
 const {
+  DURATION_PRESETS,
   durationText,
   expiryCue,
   fillFraction,
   playPauseIcon,
+  presetText,
   reducer,
   remainingSec,
   remainingText,
@@ -89,6 +91,28 @@ describe("#durationText", () => {
 
   it("when the duration is 5 seconds, it pads the seconds", () => {
     assert.equal(durationText(pausedState(5, 5)), "0:05");
+  });
+});
+
+describe("#presetText", () => {
+  it("when given the presets, it lists them in seconds and minutes", () => {
+    assert.deepEqual(DURATION_PRESETS.map(presetText), [
+      "5s",
+      "10s",
+      "20s",
+      "30s",
+      "1m",
+      "2m",
+      "3m",
+      "4m",
+      "5m",
+      "10m",
+      "15m",
+      "20m",
+      "25m",
+      "30m",
+      "60m",
+    ]);
   });
 });
 

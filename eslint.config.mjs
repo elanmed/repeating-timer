@@ -3,6 +3,7 @@ import globals from "globals";
 
 const moddableGlobals = {
   Application: "readonly",
+  Behavior: "readonly",
   Button: "readonly",
   Column: "readonly",
   Container: "readonly",

@@ -28,6 +28,8 @@ const PiuObject = class {};
 
 globalThis.Application = PiuObject;
 
+globalThis.Behavior = PiuObject;
+
 globalThis.Content = PiuObject;
 
 globalThis.Container = PiuObject;

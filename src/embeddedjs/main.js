@@ -6,6 +6,11 @@ import Wakeup from "pebble/wakeup";
 // The duration a fresh install starts with, in seconds.
 export const DEFAULT_DURATION_SEC = 60;
 
+// The durations the picker offers, in seconds, ascending.
+export const DURATION_PRESETS = [
+  5, 10, 20, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1500, 1800, 3600,
+];
+
 // The two **Timer state** values.
 export const TIMER_STATE = {
   PAUSED: "paused",
@@ -16,6 +21,7 @@ export const TIMER_STATE = {
 export const TIGHT_TRIPLE_PATTERN = [200, 100, 200, 100, 200];
 
 export const DOWN_PRESSED = "downPressed";
+export const DURATION_SELECTED = "durationSelected";
 export const SELECT_PRESSED = "selectPressed";
 export const SECOND_ELAPSED = "secondElapsed";
 export const WAKEUP_FIRED = "wakeupFired";
@@ -55,6 +61,16 @@ export const APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY = 1;
  */
 export function downPressed(now) {
   return { type: DOWN_PRESSED, now };
+}
+
+/**
+ * Intent: the user picked a duration on the duration screen.
+ * @param {number} durationSec - the chosen duration, in seconds.
+ * @param {number} now - epoch ms the duration was confirmed at.
+ * @returns {Action} a `DURATION_SELECTED` action.
+ */
+export function durationSelected(durationSec, now) {
+  return { type: DURATION_SELECTED, durationSec, now };
 }
 
 /**
@@ -189,6 +205,15 @@ export function durationText(state) {
 }
 
 /**
+ * Formats a preset duration as the picker lists it, in seconds or minutes.
+ * @param {number} durationSec - a preset duration, in seconds.
+ * @returns {string} that duration as `Ns` under a minute, otherwise `Nm`.
+ */
+export function presetText(durationSec) {
+  return durationSec < 60 ? `${durationSec}s` : `${durationSec / 60}m`;
+}
+
+/**
  * Returns the fraction of the cycle still to run, 0..1.
  * @param {State} state - the timer state.
  * @param {number} now - current epoch ms.
@@ -272,6 +297,21 @@ export function wakeupEpochMs(state) {
 }
 
 /**
+ * Handles a duration being selected: restarts the cycle at the new full
+ * duration, keeping the **Timer state**.
+ * @param {State} state - the timer state.
+ * @param {number} durationSec - the chosen duration, in seconds.
+ * @param {number} now - epoch ms the duration was confirmed at.
+ * @returns {State} the state with the new duration and a fresh cycle.
+ */
+function handleDurationSelected(state, durationSec, now) {
+  if (state.timerState === TIMER_STATE.PLAYING) {
+    return playingState(durationSec, durationSec, now + durationSec * 1000);
+  }
+  return pausedState(durationSec, durationSec);
+}
+
+/**
  * Handles a select press: parks the timer paused at the full duration,
  * discarding any part of the cycle already spent.
  * @param {State} state - the timer state.
@@ -324,6 +364,8 @@ export function reducer(state = initialState, action) {
   switch (action.type) {
     case DOWN_PRESSED:
       return handleDownPressed(state, action.now);
+    case DURATION_SELECTED:
+      return handleDurationSelected(state, action.durationSec, action.now);
     case SELECT_PRESSED:
       return handleSelectPressed(state);
     default:
@@ -469,6 +511,12 @@ const DURATION_FONT_SIZE = 20;
 
 const DURATION_PADDING = 10;
 
+const DURATION_ROW_HEIGHT = 28;
+
+const DURATION_ROW_COUNT = Math.floor(screen.height / DURATION_ROW_HEIGHT);
+
+const DURATION_ROW_FONT_SIZE = 20;
+
 const RESET_SLOT = 0;
 
 const PLAY_PAUSE_SLOT = 2; // Slot 1 stays empty so play/pause sits at the bottom.
@@ -516,12 +564,16 @@ const icons = {
 
 icons.reset.visible = true;
 
+const blueSkin = new Skin({ fill: "#0055FF" });
+
+const blackSkin = new Skin({ fill: "black" });
+
 const fill = new Content(null, {
   left: 0,
   bottom: 0,
   width: CONTENT_WIDTH,
   height: screen.height,
-  skin: new Skin({ fill: "#0055FF" }),
+  skin: blueSkin,
 });
 
 const remainingLabel = new Label(null, {
@@ -553,8 +605,48 @@ const sidebar = new Container(null, {
   top: 0,
   width: SIDEBAR_WIDTH,
   height: screen.height,
-  skin: new Skin({ fill: "black" }),
+  skin: blackSkin,
   contents: [icons.reset, icons.play, icons.pause],
+});
+
+const timerScreen = new Container(null, {
+  left: 0,
+  right: 0,
+  top: 0,
+  bottom: 0,
+  contents: [fill, remainingLabel, durationLabel, sidebar],
+});
+
+const durationRowStyle = new Style({
+  font: `bold ${DURATION_ROW_FONT_SIZE}px Leco`,
+  color: "white",
+  horizontal: "center",
+  vertical: "middle",
+});
+
+const durationRows = [];
+
+for (let slot = 0; slot < DURATION_ROW_COUNT; slot += 1) {
+  durationRows.push(
+    new Label(null, {
+      left: 0,
+      top: slot * DURATION_ROW_HEIGHT,
+      width: screen.width,
+      height: DURATION_ROW_HEIGHT,
+      skin: blackSkin,
+      style: durationRowStyle,
+    }),
+  );
+}
+
+const durationScreen = new Container(null, {
+  left: 0,
+  right: 0,
+  top: 0,
+  bottom: 0,
+  skin: blackSkin,
+  contents: durationRows,
+  visible: false,
 });
 
 // Set when a wakeup launched the app rather than the user.
@@ -588,18 +680,158 @@ function handleStoreChange(state) {
 }
 
 /**
- * Builds a handler that dispatches an intent for each raw button push,
- * ignoring releases.
- * @param {(now: number) => Action} intent - builds the action for a push.
+ * Clamps a value into a closed range.
+ * @param {number} value - the value to clamp.
+ * @param {number} min - the lowest value allowed.
+ * @param {number} max - the highest value allowed.
+ * @returns {number} `value` clamped to `[min, max]`.
+ */
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * Finds the preset index of a duration, or the closest preset when it is not
+ * one.
+ * @param {number} durationSec - the duration in use, in seconds.
+ * @returns {number} the index of that duration or its closest preset.
+ */
+function durationIndex(durationSec) {
+  const exact = DURATION_PRESETS.indexOf(durationSec);
+  if (exact !== -1) {
+    return exact;
+  }
+  let closest = 0;
+  for (let index = 1; index < DURATION_PRESETS.length; index += 1) {
+    const offset = Math.abs(DURATION_PRESETS[index] - durationSec);
+    if (offset < Math.abs(DURATION_PRESETS[closest] - durationSec)) {
+      closest = index;
+    }
+  }
+  return closest;
+}
+
+/**
+ * Moves a preset index, stopping at either end of the list.
+ * @param {number} index - the current preset index.
+ * @param {number} delta - how many rows to move by.
+ * @returns {number} the moved preset index.
+ */
+function stepDurationIndex(index, delta) {
+  return clamp(index + delta, 0, DURATION_PRESETS.length - 1);
+}
+
+/**
+ * Finds the first preset shown so the selected row stays on screen.
+ * @param {number} index - the selected preset index.
+ * @returns {number} the first visible preset index.
+ */
+function durationWindowStart(index) {
+  const centered = index - Math.floor(DURATION_ROW_COUNT / 2);
+  const last = Math.max(DURATION_PRESETS.length - DURATION_ROW_COUNT, 0);
+  return clamp(centered, 0, last);
+}
+
+/**
+ * Paints the visible presets, highlighting the selected one.
+ * @param {number} index - the selected preset index.
+ */
+function renderDurationScreen(index) {
+  const start = durationWindowStart(index);
+  for (let slot = 0; slot < durationRows.length; slot += 1) {
+    const presetIndex = start + slot;
+    const preset = DURATION_PRESETS[presetIndex];
+    const row = durationRows[slot];
+    if (preset === undefined) {
+      row.visible = false;
+      continue;
+    }
+    row.visible = true;
+    row.string = presetText(preset);
+    row.skin = presetIndex === index ? blueSkin : blackSkin;
+  }
+}
+
+// Whether the duration screen is showing, and the row it has selected.
+let durationScreenOpen = false;
+let selectedIndex = 0;
+
+/**
+ * Moves the selected preset by `delta` rows and repaints the picker.
+ * @param {number} delta - how many rows to move by.
+ */
+function moveSelection(delta) {
+  selectedIndex = stepDurationIndex(selectedIndex, delta);
+  renderDurationScreen(selectedIndex);
+}
+
+/**
+ * Opens the duration screen on the duration currently in use.
+ */
+function openDurationScreen() {
+  durationScreenOpen = true;
+  selectedIndex = durationIndex(store.getState().durationSec);
+  renderDurationScreen(selectedIndex);
+  timerScreen.visible = false;
+  durationScreen.visible = true;
+}
+
+/**
+ * Closes the duration screen, leaving the timer as it was.
+ */
+function closeDurationScreen() {
+  durationScreenOpen = false;
+  durationScreen.visible = false;
+  timerScreen.visible = true;
+}
+
+/**
+ * Wraps a handler so it runs only when a button is pushed, not released.
+ * @param {() => void} handler - runs on a push.
  * @returns {(pressed: number) => void} the handler for the button.
  */
-function buttonHandler(intent) {
+function onPush(handler) {
   return (pressed) => {
-    if (!pressed) {
-      return;
+    if (pressed) {
+      handler();
     }
-    store.dispatch(intent(Date.now()));
   };
+}
+
+/**
+ * Opens the duration screen, or scrolls it up when it is already open.
+ */
+function handleUpButton() {
+  if (!durationScreenOpen) {
+    openDurationScreen();
+    return;
+  }
+  moveSelection(-1);
+}
+
+/**
+ * Scrolls the duration screen down, or toggles pause/play on the timer.
+ */
+function handleDownButton() {
+  if (durationScreenOpen) {
+    moveSelection(1);
+    return;
+  }
+  store.dispatch(downPressed(Date.now()));
+}
+
+/**
+ * Applies the selected duration, or resets the timer when the screen is
+ * closed.
+ */
+function handleSelectButton() {
+  if (durationScreenOpen) {
+    const durationSec = DURATION_PRESETS[selectedIndex];
+    store.dispatch(durationSelected(durationSec, Date.now()));
+    closeDurationScreen();
+    return;
+  }
+  store.dispatch(selectPressed(Date.now()));
 }
 
 /**
@@ -789,9 +1021,30 @@ function handleWakeupEvent() {
   store.dispatch(wakeupFired(Date.now()));
 }
 
+/**
+ * Application behavior: owns the back button so Piu leaves the app open and
+ * the back press can cancel the duration screen instead of quitting.
+ */
+class AppBehavior extends Behavior {
+  /**
+   * Handles the back button: cancels the duration screen, or lets Piu exit
+   * the app from the timer screen.
+   * @returns {boolean} true while the duration screen is showing, marking
+   *   the press handled so Piu keeps the app open.
+   */
+  onPressBack() {
+    if (!durationScreenOpen) {
+      return false;
+    }
+    closeDurationScreen();
+    return true;
+  }
+}
+
 new Application(null, {
+  behavior: new AppBehavior(),
   skin: new Skin({ fill: "#aaaaaa" }),
-  contents: [fill, remainingLabel, durationLabel, sidebar],
+  contents: [timerScreen, durationScreen],
 });
 
 render(store.getState(), Date.now());
@@ -808,11 +1061,16 @@ handleWakeupLaunch();
 watch.addEventListener("wakeup", handleWakeupEvent);
 
 new Button({
+  types: ["up"],
+  onPush: onPush(handleUpButton),
+});
+
+new Button({
   types: ["down"],
-  onPush: buttonHandler(downPressed),
+  onPush: onPush(handleDownButton),
 });
 
 new Button({
   types: ["select"],
-  onPush: buttonHandler(selectPressed),
+  onPush: onPush(handleSelectButton),
 });

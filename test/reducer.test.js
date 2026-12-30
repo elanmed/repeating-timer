@@ -7,6 +7,7 @@ import { pausedState, playingAt } from "./support/states.js";
 const {
   DEFAULT_DURATION_SEC,
   downPressed,
+  durationSelected,
   reducer,
   secondElapsed,
   selectPressed,
@@ -85,6 +86,28 @@ describe("#reducer", () => {
       const state = pausedState(30, 12);
 
       assert.deepEqual(reducer(state, selectPressed(NOW)), pausedState(30, 30));
+    });
+  });
+
+  describe("when a duration is selected while paused mid-cycle", () => {
+    it("parks the timer paused at the new full duration", () => {
+      const state = pausedState(60, 45);
+
+      assert.deepEqual(
+        reducer(state, durationSelected(300, NOW)),
+        pausedState(300, 300),
+      );
+    });
+  });
+
+  describe("when a duration is selected while playing mid-cycle", () => {
+    it("restarts the cycle at the new full duration, still playing", () => {
+      const state = playingAt(60, 30, NOW);
+
+      assert.deepEqual(
+        reducer(state, durationSelected(300, NOW + 10000)),
+        playingAt(300, 300, NOW + 10000),
+      );
     });
   });
 
