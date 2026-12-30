@@ -8,7 +8,8 @@ export const DEFAULT_DURATION_SEC = 60;
 
 // The durations the picker offers, in seconds, ascending.
 export const DURATION_PRESETS = [
-  5, 10, 20, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1500, 1800, 3600,
+  5, 10, 15, 20, 25, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1500, 1800,
+  2700, 3600,
 ];
 
 // The two **Timer state** values.
@@ -207,10 +208,11 @@ export function durationText(state) {
 /**
  * Formats a preset duration as the picker lists it, in seconds or minutes.
  * @param {number} durationSec - a preset duration, in seconds.
- * @returns {string} that duration as `Ns` under a minute, otherwise `Nm`.
+ * @returns {string} that duration as `<n> sec` under a minute, otherwise
+ *   `<n> min`.
  */
 export function presetText(durationSec) {
-  return durationSec < 60 ? `${durationSec}s` : `${durationSec / 60}m`;
+  return durationSec < 60 ? `${durationSec} sec` : `${durationSec / 60} min`;
 }
 
 /**
@@ -564,7 +566,7 @@ const icons = {
 
 icons.reset.visible = true;
 
-const blueSkin = new Skin({ fill: "#0055FF" });
+const blueSkin = new Skin({ fill: "#55AAFF" });
 
 const blackSkin = new Skin({ fill: "black" });
 
